@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 @Composable
 private fun Panel(title: String, content: @Composable ColumnScope.() -> Unit) {
@@ -66,19 +67,49 @@ internal fun MediaPanel(media: JSONObject?, enabled: Boolean, send: (String, JSO
             })
     }
 
+private data class LightingRequest(val color: String, val brightness: Int)
+private val validLightingColor = Regex("#[A-Fa-f0-9]{6}")
+
 @Composable
-internal fun LightingPanel(lighting: JSONObject?, enabled: Boolean, send: (JSONObject) -> Unit) =
+internal fun LightingPanel(lighting: JSONObject?, enabled: Boolean, send: suspend (JSONObject) -> Boolean) =
     Panel("Lighting") {
         if (lighting == null || lighting.length() == 0) Text("No active RGB controller. Enable Dashboard lighting or start Sakura Lighting on your PC.")
         for ((id, label) in listOf("keyboard" to "Keyboard", "ram" to "RAM", "mouse" to "Mouse")) {
             val device = lighting?.optJSONObject(id)
             val initialColor = device?.optString("color") ?: "#f478d7"
             val initialBrightness = device?.optInt("brightness", 100)?.coerceIn(0, 100) ?: 100
-            var color by remember(id, initialColor) { mutableStateOf(initialColor) }
-            var brightness by remember(id, initialBrightness) { mutableFloatStateOf(initialBrightness.toFloat()) }
+            var color by remember(id) { mutableStateOf(initialColor) }
+            var brightness by remember(id) { mutableFloatStateOf(initialBrightness.toFloat()) }
+            var pending by remember(id) { mutableStateOf<LightingRequest?>(null) }
+            var dragging by remember(id) { mutableStateOf(false) }
             val available = enabled && device != null
-            OutlinedTextField(value = color, onValueChange = { if (it.length <= 7) color = it },
-                label = { Text("$label colour") }, singleLine = true, enabled = available)
+            fun queue(colorValue: String, brightnessValue: Float) {
+                if (available && validLightingColor.matches(colorValue)) {
+                    pending = LightingRequest(colorValue.uppercase(), brightnessValue.roundToInt())
+                }
+            }
+            LaunchedEffect(initialColor, initialBrightness, pending, dragging) {
+                if (pending == null && !dragging) {
+                    color = initialColor
+                    brightness = initialBrightness.toFloat()
+                }
+            }
+            LaunchedEffect(pending, available) {
+                val request = pending ?: return@LaunchedEffect
+                if (!available) return@LaunchedEffect
+                delay(200)
+                val sent = send(JSONObject().put("device", id).put("color", request.color)
+                    .put("brightness", request.brightness))
+                // Keep the selected values visible until the next PC status poll arrives.
+                if (sent) delay(3000)
+                if (pending == request) pending = null
+            }
+            OutlinedTextField(value = color, onValueChange = {
+                if (it.length <= 7) {
+                    color = it
+                    queue(it, brightness)
+                }
+            }, label = { Text("$label colour") }, singleLine = true, enabled = available)
             var pickerOpen by remember(id) { mutableStateOf(false) }
             OutlinedButton(enabled = available, onClick = { pickerOpen = true }) {
                 Text("Choose $label colour")
@@ -86,16 +117,14 @@ internal fun LightingPanel(lighting: JSONObject?, enabled: Boolean, send: (JSONO
             if (pickerOpen) ColourWheelDialog(label, color, { pickerOpen = false }) {
                 color = it
                 pickerOpen = false
+                queue(it, brightness)
             }
             Text("$label brightness · ${brightness.roundToInt()}%")
-            Slider(value = brightness, onValueChange = { brightness = it }, valueRange = 0f..100f,
-                enabled = available)
-            OutlinedButton(enabled = available && color.matches(Regex("#[A-Fa-f0-9]{6}")),
-                onClick = {
-                    send(JSONObject().put("device", id).put("color", color)
-                        .put("brightness", brightness.roundToInt()))
-                }) { Text("Apply $label") }
+            Slider(value = brightness, onValueChange = { dragging = true; brightness = it },
+                onValueChangeFinished = { dragging = false; queue(color, brightness) },
+                valueRange = 0f..100f, enabled = available)
         }
+        Text("Colour and brightness changes apply automatically.")
     }
 
 @Composable
