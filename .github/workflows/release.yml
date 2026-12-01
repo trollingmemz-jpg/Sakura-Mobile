@@ -2,6 +2,8 @@ name: Android release
 on:
   push:
     tags: ['v*']
+    branches: [main]
+    paths: ['app/build.gradle.kts']
   workflow_dispatch:
     inputs:
       tag:
@@ -16,11 +18,19 @@ jobs:
   release:
     runs-on: ubuntu-latest
     env:
-      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+      REQUESTED_TAG: ${{ inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || '' }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: refs/tags/${{ inputs.tag || github.ref_name }}
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.sha }}
+      - name: Select release version
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^[[:space:]]*versionName = "\([0-9.]*\)"/\1/p' app/build.gradle.kts)
+          test -n "$version"
+          tag="v$version"
+          if [[ -n "$REQUESTED_TAG" ]]; then test "$tag" = "$REQUESTED_TAG"; fi
+          echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -54,7 +64,13 @@ jobs:
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$RELEASE_TAG" sakura-mobile-*.apk --verify-tag --generate-notes
+        run: |
+          set -euo pipefail
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo 'Release already published; refusing to replace a signed APK.'
+          else
+            gh release create "$RELEASE_TAG" sakura-mobile-*.apk --target "$GITHUB_SHA" --generate-notes
+          fi
 
       - name: Publish APK to public distribution channel
         env:
@@ -67,4 +83,8 @@ jobs:
           fi
           repo=trollingmemz-jpg/Sakura-Mobile-Releases
           [[ "$(gh repo view "$repo" --json visibility --jq .visibility)" == PUBLIC ]]
+          if gh release view "$RELEASE_TAG" --repo "$repo" >/dev/null 2>&1; then
+            echo "Public release already published; refusing to replace a signed APK."
+            exit 0
+          fi
           gh release create "$RELEASE_TAG" sakura-mobile-*.apk --repo "$repo" --title "Sakura Mobile $RELEASE_TAG" --notes "Signed Sakura Mobile APK. Source is maintained separately."
