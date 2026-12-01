@@ -13,8 +13,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import java.io.File
 import java.io.IOException
 
@@ -33,6 +37,25 @@ internal fun UpdateMenu(context: Context) {
         mutableStateOf("")
     }
     val scope = rememberCoroutineScope()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+
+    suspend fun downloadVerified(available: UpdateRelease, installAutomatically: Boolean) {
+        progress = 0
+        notice = "Downloading verified update…"
+        try {
+            apk = client.download(available, token) { progress = it }
+            notice = "APK verified. Ready to install."
+            if (installAutomatically) {
+                val verified = apk
+                if (verified != null && context.packageManager.canRequestPackageInstalls()) {
+                    runCatching { context.startActivity(client.installer(verified)) }
+                        .onFailure { notice = "Verified update ready. Tap Install update." }
+                } else notice = "Verified update ready. Tap Install update to allow Android installation."
+            }
+        } finally {
+            progress = null
+        }
+    }
 
     suspend fun check(showAvailable: Boolean) {
         if (busy) return
@@ -43,7 +66,10 @@ internal fun UpdateMenu(context: Context) {
             if (release != result) apk = null
             release = result
             notice = if (result == null) "Sakura Mobile is up to date." else "Update available"
-            if (result != null && showAvailable) open = true
+            if (result != null && showAvailable && apk?.isFile != true) {
+                open = true
+                downloadVerified(result, installAutomatically = true)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: IOException) {
@@ -55,7 +81,14 @@ internal fun UpdateMenu(context: Context) {
         }
     }
 
-    LaunchedEffect(Unit) { check(showAvailable = true) }
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                check(showAvailable = true)
+                delay(30 * 60 * 1000L)
+            }
+        }
+    }
 
     OutlinedButton(onClick = { open = true }) { Text("Settings") }
 
@@ -134,8 +167,7 @@ internal fun UpdateMenu(context: Context) {
                         notice = "Downloading APK…"
                         scope.launch {
                             try {
-                                apk = client.download(available, token) { progress = it }
-                                notice = "APK verified. Ready to install."
+                                downloadVerified(available, installAutomatically = false)
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: IOException) {
