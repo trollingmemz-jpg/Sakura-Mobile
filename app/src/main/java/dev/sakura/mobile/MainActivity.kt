@@ -23,6 +23,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
@@ -54,6 +56,7 @@ private fun SakuraApp() {
     var paired by remember { mutableStateOf(saved.getOrNull()) }
     var address by remember(paired) { mutableStateOf(paired) }
     val client = remember(address) { address?.let(::PcClient) }
+    val lightingMutex = remember(client) { Mutex() }
     var status by remember(client) { mutableStateOf<JSONObject?>(null) }
     var notice by remember { mutableStateOf(if (saved.isFailure) "Scan the PC pairing QR again." else "") }
     var busy by remember { mutableStateOf(false) }
@@ -156,8 +159,22 @@ private fun SakuraApp() {
                 MediaPanel(status?.optJSONObject("media"), online) { action, fields ->
                     perform({ command(action, fields) })
                 }
-                LightingPanel(status?.optJSONObject("lighting"), online) { values ->
-                    perform({ command("lighting", values) })
+                key(client) {
+                    LightingPanel(status?.optJSONObject("lighting"), status != null) { values ->
+                        val active = client
+                        if (active == null) false else lightingMutex.withLock {
+                            try {
+                                active.command("lighting", values)
+                                notice = ""
+                                true
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                notice = "The PC could not apply the lighting change."
+                                false
+                            }
+                        }
+                    }
                 }
                 PowerPanel(online, !busy, {
                     perform({ wake() }, "Wake packet sent.")
