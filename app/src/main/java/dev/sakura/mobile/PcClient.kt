@@ -38,6 +38,24 @@ internal class PcClient(private val pc: Connection) {
         request("command", values.put("action", action))
     }
 
+    suspend fun art(): ByteArray? = withContext(Dispatchers.IO) {
+        val url = URI("https", null, pc.host, pc.port, "/v1/art", null, null).toURL()
+        val http = (url.openConnection(java.net.Proxy.NO_PROXY) as HttpsURLConnection).apply {
+            sslSocketFactory = tls.socketFactory
+            hostnameVerifier = javax.net.ssl.HostnameVerifier { _, _ -> true }
+            instanceFollowRedirects = false
+            connectTimeout = 3000
+            readTimeout = 3000
+            setRequestProperty("Authorization", "Bearer ${pc.token}")
+        }
+        try {
+            if (http.responseCode !in 200..299) return@withContext null
+            http.inputStream.use { readResponse(it) }
+        } finally {
+            http.disconnect()
+        }
+    }
+
     private suspend fun request(path: String, body: JSONObject? = null) = withContext(Dispatchers.IO) {
         val url = URI("https", null, pc.host, pc.port, "/v1/$path", null, null).toURL()
         val http = (url.openConnection(java.net.Proxy.NO_PROXY) as HttpsURLConnection).apply {

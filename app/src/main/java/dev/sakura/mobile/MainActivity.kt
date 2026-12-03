@@ -58,6 +58,9 @@ private fun SakuraApp() {
     val client = remember(address) { address?.let(::PcClient) }
     val lightingMutex = remember(client) { Mutex() }
     var status by remember(client) { mutableStateOf<JSONObject?>(null) }
+    var art by remember(client) { mutableStateOf<ByteArray?>(null) }
+    var artKey by remember(client) { mutableStateOf("") }
+    var dashboardMode by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf(if (saved.isFailure) "Scan the PC pairing QR again." else "") }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -110,6 +113,22 @@ private fun SakuraApp() {
                 } catch (_: Exception) {
                     null
                 }
+                val media = status?.optJSONObject("media")
+                val key = media?.optString("title").orEmpty() + "|" + media?.optString("artist").orEmpty()
+                if (key != artKey) {
+                    artKey = key
+                    art = if (status?.optBoolean("art", false) == true) {
+                        try {
+                            active.art()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                    } else {
+                        null
+                    }
+                }
                 delay(2000)
             }
         }
@@ -134,13 +153,27 @@ private fun SakuraApp() {
     }
 
     Scaffold { padding ->
+        if (dashboardMode && paired != null) {
+            Box(Modifier.fillMaxSize().padding(padding)) {
+                DashboardScreen(
+                    status = status,
+                    art = art,
+                    online = status != null && !busy,
+                    onCommand = { action, fields -> perform({ command(action, fields) }) },
+                    onExit = { dashboardMode = false },
+                )
+            }
+        } else {
         Column(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Sakura Mobile", style = MaterialTheme.typography.headlineMedium)
-                UpdateMenu(activityContext)
+                Row {
+                    if (paired != null) TextButton(onClick = { dashboardMode = true }) { Text("Dashboard") }
+                    UpdateMenu(activityContext)
+                }
             }
             Text(when {
                 paired == null -> "Scan the pairing QR displayed on your PC."
