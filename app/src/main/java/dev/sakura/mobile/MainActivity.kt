@@ -68,7 +68,7 @@ private fun SakuraApp() {
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val activity = activityContext as FragmentActivity
+    val activity: FragmentActivity = activityContext as FragmentActivity
     val biometricAvailable = remember(context) {
         BiometricManager.from(context).canAuthenticate(
             BiometricManager.Authenticators.BIOMETRIC_STRONG or
