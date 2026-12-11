@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.enableEdgeToEdge
@@ -30,7 +31,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -144,6 +145,24 @@ private fun SakuraApp() {
         }
     }
 
+    fun perform(block: suspend PcClient.() -> Unit, success: String = "") {
+        val active = client ?: return
+        if (busy) return
+        busy = true
+        scope.launch {
+            try {
+                active.block()
+                notice = success
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                notice = "The PC could not complete the request."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
     fun requestUnlock() {
         val active = client ?: return
         if (busy || !biometricAvailable) return
@@ -176,23 +195,6 @@ private fun SakuraApp() {
         prompt.authenticate(info)
     }
 
-    fun perform(block: suspend PcClient.() -> Unit, success: String = "") {
-        val active = client ?: return
-        if (busy) return
-        busy = true
-        scope.launch {
-            try {
-                active.block()
-                notice = success
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                notice = "The PC could not complete the request."
-            } finally {
-                busy = false
-            }
-        }
-    }
 
     Scaffold { padding ->
         if (dashboardMode && paired != null) {
