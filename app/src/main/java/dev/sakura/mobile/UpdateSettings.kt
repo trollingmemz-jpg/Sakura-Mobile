@@ -26,6 +26,7 @@ internal fun UpdateMenu(context: Context) {
     var busy by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf<Long?>(null) }
     var release by remember { mutableStateOf<UpdateRelease?>(null) }
+    var draft by remember { mutableStateOf("") }
     var apk by remember { mutableStateOf<File?>(null) }
     var notice by remember {
         mutableStateOf("")
