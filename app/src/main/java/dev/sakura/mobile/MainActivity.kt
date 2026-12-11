@@ -1,10 +1,13 @@
 package dev.sakura.mobile
 
 import android.os.Bundle
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.enableEdgeToEdge
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -65,6 +68,13 @@ private fun SakuraApp() {
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val activity = activityContext as ComponentActivity
+    val biometricAvailable = remember(context) {
+        BiometricManager.from(context).canAuthenticate(
+            BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        ) == BiometricManager.BIOMETRIC_SUCCESS
+    }
     val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
         val raw = result.contents ?: return@rememberLauncherForActivityResult
         scope.launch {
@@ -132,6 +142,38 @@ private fun SakuraApp() {
                 delay(2000)
             }
         }
+    }
+
+    fun requestUnlock() {
+        val active = client ?: return
+        if (busy || !biometricAvailable) return
+        val prompt = BiometricPrompt(
+            activity,
+            ContextCompat.getMainExecutor(activity),
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    perform({ active.command("unlock") }, "PC unlocked.")
+                }
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    if (errorCode != BiometricPrompt.ERROR_CANCELED &&
+                        errorCode != BiometricPrompt.ERROR_USER_CANCELED) {
+                        notice = errString.toString()
+                    }
+                }
+                override fun onAuthenticationFailed() {
+                    notice = "Authentication failed."
+                }
+            }
+        )
+        val info = BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Unlock Sakura PC")
+            .setSubtitle("Authenticate to unlock this PC")
+            .setAllowedAuthenticators(
+                BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                    BiometricManager.Authenticators.DEVICE_CREDENTIAL
+            )
+            .build()
+        prompt.authenticate(info)
     }
 
     fun perform(block: suspend PcClient.() -> Unit, success: String = "") {
@@ -214,6 +256,17 @@ private fun SakuraApp() {
                 }, { action ->
                     perform({ command(action) })
                 })
+                Button(
+                    enabled = online && !busy && biometricAvailable,
+                    onClick = ::requestUnlock,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Unlock PC") }
+                if (!biometricAvailable) {
+                    Text(
+                        "Set up fingerprint or a secure device lock to enable PC unlock.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
                 TextButton(enabled = !busy, onClick = {
                     runCatching { store.clear() }.onSuccess {
                         paired = null
