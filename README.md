@@ -21,7 +21,7 @@ This is the Android client’s proposed v1 interface. The existing Sakura servic
 - Requests use HTTPS with the pinned certificate and an `Authorization: Bearer <token>` header. Android encrypts the pairing record with an AES-GCM key held in Android Keystore.
 - Advertise `_sakura-mobile._tcp` using DNS-SD with instance name `Sakura-<first 16 hex digits of fingerprint>`. The app verifies the certificate and token before switching to the advertised address.
 - `GET /v1/status` returns an object with optional `name`, `stats` (`cpu`, `memory`, `gpu` in percent), `media` (`title`, `artist`, `volume` in percent), and `lighting` (`keyboard`, `ram`, `mouse`, each with `color` as a hex RGB value and `brightness` in percent). Omit unavailable readings and devices.
-- `POST /v1/command` accepts `action` values `previous`, `play_pause`, `next`, `lock`, and `sleep`. Use `volume` with `percent`, and `lighting` with `device`, `color`, and `brightness`. Return HTTP 204 or a JSON object on success.
+- `POST /v1/command` accepts `action` values `previous`, `play_pause`, `next`, `lock`, `unlock`, and `sleep`. Use `volume` with `percent`, and `lighting` with `device`, `color`, and `brightness`. Return HTTP 204 or a JSON object on success.
 - Wake-on-LAN sends a standard magic packet directly over the LAN.
 
 Compose feature panels, transport, discovery, and credential storage have separate entry points so a future Sakura Canvas client can reuse pairing and transport.
