@@ -3,7 +3,6 @@ package dev.sakura.mobile
 import android.os.Bundle
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
-import androidx.activity.ComponentActivity
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -69,7 +68,7 @@ private fun SakuraApp() {
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val activity = activityContext as ComponentActivity
+    val activity = activityContext as FragmentActivity
     val biometricAvailable = remember(context) {
         BiometricManager.from(context).canAuthenticate(
             BiometricManager.Authenticators.BIOMETRIC_STRONG or
