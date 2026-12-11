@@ -56,9 +56,7 @@ internal data class UpdateRelease(
     }
 }
 
-private const val PRIVATE_RELEASE_API = "https://api.github.com/repos/trollingmemz-jpg/Sakura-Mobile/releases"
-private const val PUBLIC_RELEASE_API = "https://api.github.com/repos/trollingmemz-jpg/Sakura-Mobile-Releases/releases"
-private fun releaseApi(token: String) = if (token.isBlank()) PUBLIC_RELEASE_API else PRIVATE_RELEASE_API
+private const val RELEASE_API = "https://api.github.com/repos/trollingmemz-jpg/Sakura-Mobile/releases"
 private const val APK_TYPE = "application/vnd.android.package-archive"
 
 internal class UpdateClient(private val context: Context) {
@@ -67,8 +65,8 @@ internal class UpdateClient(private val context: Context) {
     val versionCode get() = installed.code()
     val versionName get() = installed.versionName.orEmpty()
 
-    suspend fun check(token: String): UpdateRelease? = withContext(Dispatchers.IO) {
-        val request = connect(URL("${releaseApi(token)}/latest"), token, "application/vnd.github+json")
+    suspend fun check(): UpdateRelease? = withContext(Dispatchers.IO) {
+        val request = connect(URL("$RELEASE_API/latest"), "application/vnd.github+json")
         try {
             when (request.responseCode) {
                 200 -> {
@@ -85,7 +83,7 @@ internal class UpdateClient(private val context: Context) {
                     }
                     UpdateRelease.parse(JSONObject(bytes.toString("UTF-8")), versionCode)
                 }
-                401, 403, 404 -> error(if (token.isBlank()) "Public update channel is not available yet." else "GitHub could not open the latest release. Check the repository token.")
+                403, 404 -> error("The public GitHub update channel is unavailable.")
                 else -> error("GitHub returned HTTP ${request.responseCode}.")
             }
         } finally {
@@ -93,14 +91,14 @@ internal class UpdateClient(private val context: Context) {
         }
     }
 
-    suspend fun download(release: UpdateRelease, token: String, progress: (Long) -> Unit): File =
+    suspend fun download(release: UpdateRelease, progress: (Long) -> Unit): File =
         withContext(Dispatchers.IO) {
             val directory = File(context.cacheDir, "updates")
             val verified = File(directory, "verified")
             check(verified.isDirectory || verified.mkdirs()) { "Could not create the update folder." }
             val temporary = File.createTempFile("sakura-", ".apk", directory)
             try {
-                val source = connect(URL("${releaseApi(token)}/assets/${release.assetId}"), token, "application/octet-stream")
+                val source = connect(URL("$RELEASE_API/assets/${release.assetId}"), "application/octet-stream")
                 val digest = MessageDigest.getInstance("SHA-256")
                 var received = 0L
                 try {
@@ -169,13 +167,12 @@ internal class UpdateClient(private val context: Context) {
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
 
-    private fun connect(url: URL, token: String, accept: String) =
+    private fun connect(url: URL, accept: String) =
         (url.openConnection() as HttpsURLConnection).apply {
             connectTimeout = 8000
             readTimeout = 15000
             instanceFollowRedirects = false
             setRequestProperty("Accept", accept)
-            if (token.isNotBlank()) setRequestProperty("Authorization", "Bearer $token")
             if (url.host == "api.github.com") setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
         }
 
