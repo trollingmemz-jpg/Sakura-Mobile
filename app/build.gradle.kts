@@ -38,3 +38,5 @@ dependencies {
     androidTestImplementation("com.squareup.okhttp3:okhttp-tls:4.12.0")
 }
 // Release rebuild trigger.
+
+// Update checker rebuild trigger.
