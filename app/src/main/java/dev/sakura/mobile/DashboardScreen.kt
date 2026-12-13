@@ -42,6 +42,8 @@ internal fun DashboardScreen(
     val artist = media?.optString("artist").orEmpty()
     val playing = status?.optBoolean("playing", false) ?: false
     val sync = status?.optJSONObject("sync")
+    val mobileControl = status?.optJSONObject("mobile_control")
+    val controlledDevices = mobileControl?.optJSONObject("devices")
     val game = sync?.optString("detected_game", "Desktop") ?: "Desktop"
     val channel = sync?.optString("channel").orEmpty()
     val bars = remember(status) {
@@ -102,6 +104,27 @@ internal fun DashboardScreen(
         }
         ResourceStats(status?.optJSONObject("stats"))
         Visualizer(bars, Modifier.fillMaxWidth().height(150.dp))
+        if (mobileControl?.optString("owner") == "mobile") {
+            val names = mutableListOf<String>()
+            controlledDevices?.keys()?.forEach { names += when (it) {
+                "keyboard" -> "K55 Core RGB"
+                "ram" -> "Vengeance RGB Pro"
+                "mouse" -> "Harpoon RGB"
+                else -> it
+            } }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    if (names.isEmpty()) "Sakura Mobile is controlling RGB" else "Sakura Mobile is controlling \${names.joinToString(", ")}",
+                    color = Color(0xffc393cc),
+                    fontSize = 13.sp,
+                )
+                Button(
+                    enabled = online,
+                    onClick = { onCommand("end_control", JSONObject()) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("End RGB control · Return to Sakura") }
+            }
+        }
         Text(
             listOfNotNull(
                 if (game != "Desktop") "Game: $game" else null,
