@@ -108,7 +108,7 @@ internal class UpdateClient(private val context: Context) {
                             (url.host == "github.com" || url.host.endsWith(".githubusercontent.com"))) {
                             "GitHub returned an unexpected download address."
                         }
-                        connect(url, "", "application/octet-stream")
+                        connect(url, "application/octet-stream")
                     } else source
                     try {
                         check(redirected.responseCode == 200) { "APK download returned HTTP ${redirected.responseCode}." }
