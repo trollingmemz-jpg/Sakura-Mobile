@@ -114,7 +114,7 @@ internal fun DashboardScreen(
             } }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    if (names.isEmpty()) "Sakura Mobile is controlling RGB" else "Sakura Mobile is controlling \${names.joinToString(", ")}",
+                    if (names.isEmpty()) "Sakura Mobile is controlling RGB" else "Sakura Mobile is controlling ${names.joinToString(", ")}",
                     color = Color(0xffc393cc),
                     fontSize = 13.sp,
                 )
