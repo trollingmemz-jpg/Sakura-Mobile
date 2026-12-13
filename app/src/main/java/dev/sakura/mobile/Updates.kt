@@ -11,6 +11,7 @@ import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -53,6 +54,15 @@ internal data class UpdateRelease(
             return UpdateRelease(code, json.optString("name").ifBlank { tag }, json.optString("body"),
                 id, size, digest)
         }
+
+        fun parseReleases(json: JSONArray, installed: Long): UpdateRelease? {
+            for (index in 0 until json.length()) {
+                val release = json.getJSONObject(index)
+                if (release.optBoolean("draft") || release.optBoolean("prerelease")) continue
+                parse(release, installed)?.let { return it }
+            }
+            return null
+        }
     }
 }
 
@@ -66,7 +76,7 @@ internal class UpdateClient(private val context: Context) {
     val versionName get() = installed.versionName.orEmpty()
 
     suspend fun check(): UpdateRelease? = withContext(Dispatchers.IO) {
-        val request = connect(URL("$RELEASE_API/latest"), "application/vnd.github+json")
+        val request = connect(URL("$RELEASE_API?per_page=20"), "application/vnd.github+json")
         try {
             when (request.responseCode) {
                 200 -> {
@@ -81,7 +91,7 @@ internal class UpdateClient(private val context: Context) {
                             bytes.write(buffer, 0, count)
                         }
                     }
-                    UpdateRelease.parse(JSONObject(bytes.toString("UTF-8")), versionCode)
+                    UpdateRelease.parseReleases(JSONArray(bytes.toString("UTF-8")), versionCode)
                 }
                 403, 404 -> error("The public GitHub update channel is unavailable.")
                 else -> error("GitHub returned HTTP ${request.responseCode}.")
