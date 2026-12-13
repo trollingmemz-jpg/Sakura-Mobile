@@ -67,7 +67,7 @@ jobs:
         run: |
           set -euo pipefail
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            echo 'Release already published; refusing to replace a signed APK.'
+            gh release upload "$RELEASE_TAG" sakura-mobile-*.apk --clobber
           else
             gh release create "$RELEASE_TAG" sakura-mobile-*.apk --target "$GITHUB_SHA" --generate-notes
           fi
